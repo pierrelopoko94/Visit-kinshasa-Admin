@@ -1,0 +1,118 @@
+{
+  "entities": {
+    "Destination": {
+      "title": "Destination",
+      "description": "A travel destination, hotel, restaurant, monument or activity in or near Kinshasa",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "location": { "type": "string" },
+        "country": { "type": "string" },
+        "category": { "type": "string", "enum": ["beach", "mountain", "desert", "jungle", "city", "hotel", "restaurant", "activity", "museum", "market", "monument", "event"] },
+        "pricePerNight": { "type": "number" },
+        "rating": { "type": "number" },
+        "reviewCount": { "type": "number" },
+        "images": { "type": "array" },
+        "description": { "type": "string" },
+        "amenities": { "type": "array" },
+        "highlights": { "type": "array" },
+        "coords": { "type": "object" },
+        "gpsCoords": { "type": "object" },
+        "openingHours": { "type": "string" },
+        "contact": { "type": "object" },
+        "bestTimeToVisit": { "type": "string" },
+        "faq": { "type": "array" }
+      },
+      "required": ["id", "name", "location", "country", "category", "pricePerNight", "rating", "reviewCount", "images", "description", "amenities", "highlights"]
+    },
+    "Article": {
+      "title": "Article",
+      "description": "A travel guide article or blog post about Kinshasa",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "hook": { "type": "string" },
+        "content": { "type": "string" },
+        "budget": { "type": "string" },
+        "bestSeason": { "type": "string" },
+        "image": { "type": "string" },
+        "status": { "type": "string", "enum": ["draft", "published"] },
+        "assocFilter": { "type": "object" },
+        "destinationId": { "type": "string" }
+      },
+      "required": ["id", "title", "hook", "content", "budget", "bestSeason", "image", "status", "assocFilter"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "A customer review/rating for a destination",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "user": { "type": "string" },
+        "destination": { "type": "string" },
+        "comment": { "type": "string" },
+        "status": { "type": "string", "enum": ["Validated", "Pending", "Flagged"] },
+        "date": { "type": "string" }
+      },
+      "required": ["id", "user", "destination", "comment", "status", "date"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "A user reservation/booking for a destination",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "destinationId": { "type": "string" },
+        "destinationName": { "type": "string" },
+        "destinationImage": { "type": "string" },
+        "destinationLocation": { "type": "string" },
+        "checkIn": { "type": "string" },
+        "checkOut": { "type": "string" },
+        "guests": { "type": "number" },
+        "totalPrice": { "type": "number" },
+        "bookedAt": { "type": "string" },
+        "type": { "type": "string" },
+        "roomType": { "type": "string" },
+        "reservationTime": { "type": "string" },
+        "covers": { "type": "number" },
+        "reminderDaysBefore": { "type": "number" }
+      },
+      "required": ["id", "destinationId", "destinationName", "destinationImage", "destinationLocation", "checkIn", "checkOut", "guests", "totalPrice", "bookedAt"]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "An administrator authorized to access this portal",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string" }
+      },
+      "required": ["uid", "email"]
+    }
+  },
+  "firestore": {
+    "/destinations/{destinationId}": {
+      "schema": "Destination",
+      "description": "Travel destinations in Kinshasa"
+    },
+    "/articles/{articleId}": {
+      "schema": "Article",
+      "description": "Kinshasa tourist articles and blogs"
+    },
+    "/reviews/{reviewId}": {
+      "schema": "Review",
+      "description": "Travel destination reviews"
+    },
+    "/bookings/{bookingId}": {
+      "schema": "Booking",
+      "description": "User reservation bookings"
+    },
+    "/admins/{adminId}": {
+      "schema": "Admin",
+      "description": "Whitelisted admin users"
+    }
+  }
+}

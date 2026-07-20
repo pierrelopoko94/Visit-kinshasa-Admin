@@ -1,0 +1,93 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper Functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn() && request.auth.token.email == 'pierrelopoko94@gmail.com';
+    }
+
+    function getAdminData() {
+      return get(/databases/$(database)/documents/admins/$(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      return isSuperAdmin() || (
+        isSignedIn() 
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid)) 
+        && getAdminData().role == 'admin' 
+        && getAdminData().status == 'approved'
+      );
+    }
+
+    // 1. Admins Collection Rules
+    match /admins/{adminId} {
+      // Un utilisateur connecté peut lire uniquement son propre document
+      // Seul le Super Admin peut lire toutes les demandes d'administration
+      allow read: if isSignedIn() && (request.auth.uid == adminId || isSuperAdmin());
+      
+      // Un utilisateur connecté peut créer son propre document lors de la première connexion
+      // Si c'est le Super Admin, il a le rôle 'admin' et le statut 'approved' d'office
+      // Pour tous les autres, le rôle doit être 'pending' et le statut 'waiting'
+      allow create: if isSignedIn() && request.auth.uid == adminId 
+        && (
+          (isSuperAdmin() && request.resource.data.role == 'admin' && request.resource.data.status == 'approved') || 
+          (!isSuperAdmin() && request.resource.data.role == 'pending' && request.resource.data.status == 'waiting')
+        );
+
+      // Un utilisateur normal peut mettre à jour ses infos mais ne peut pas modifier son rôle ni son statut
+      // Seul le Super Admin peut approuver, refuser ou modifier les rôles et statuts de n'importe qui
+      allow update: if isSuperAdmin() || (
+        isSignedIn() 
+        && request.auth.uid == adminId 
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.status == resource.data.status
+      );
+
+      // Seul le Super Admin peut supprimer un compte d'administration
+      allow delete: if isSuperAdmin();
+    }
+
+    // 2. Destinations Collection Rules
+    match /destinations/{destinationId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // 3. Articles Collection Rules
+    match /articles/{articleId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // 4. Reviews Collection Rules
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow create: if isSignedIn();
+      allow update, delete: if isAdmin();
+    }
+
+    // 5. Bookings Collection Rules
+    match /bookings/{bookingId} {
+      // Un utilisateur peut voir uniquement ses propres réservations, les admins peuvent tout voir
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      // Un utilisateur connecté peut créer une réservation
+      allow create: if isSignedIn();
+      // Seuls les admins peuvent mettre à jour ou supprimer
+      allow update, delete: if isAdmin();
+    }
+
+    // 6. Users Collection Rules
+    match /users/{userId} {
+      // Un utilisateur peut créer, lire et modifier son propre profil
+      // Les admins ont un accès complet à tous les profils utilisateurs
+      allow create: if isSignedIn() && request.auth.uid == userId;
+      allow read, update: if (isSignedIn() && request.auth.uid == userId) || isAdmin();
+      allow delete: if isAdmin();
+    }
+  }
+}
