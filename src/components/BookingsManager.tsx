@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { collection, getDocs, doc, deleteDoc } from "firebase/firestore";
 import { db, handleFirestoreError, OperationType } from "../lib/firebase";
-import { Booking } from "../types";
+import { AdminTheme, Booking } from "../types";
 import {
   CalendarDays,
   Search,
@@ -21,7 +21,12 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 
-export default function BookingsManager() {
+interface BookingsManagerProps {
+  theme?: AdminTheme;
+}
+
+export default function BookingsManager({ theme = "dark" }: BookingsManagerProps) {
+  const isDark = theme === "dark";
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");

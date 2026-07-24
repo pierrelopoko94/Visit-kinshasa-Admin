@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { collection, getDocs, doc, setDoc, deleteDoc } from "firebase/firestore";
 import { db, handleFirestoreError, OperationType } from "../lib/firebase";
-import { Review, ReviewStatus } from "../types";
+import { AdminTheme, Review, ReviewStatus } from "../types";
 import {
   MessageSquare,
   Check,
@@ -17,7 +17,12 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 
-export default function ReviewsManager() {
+interface ReviewsManagerProps {
+  theme?: AdminTheme;
+}
+
+export default function ReviewsManager({ theme = "dark" }: ReviewsManagerProps) {
+  const isDark = theme === "dark";
   const [reviews, setReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeFilter, setActiveFilter] = useState<ReviewStatus | "all">("Pending");

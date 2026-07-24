@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { collection, getDocs, doc, setDoc, deleteDoc } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { db, storage, handleFirestoreError, OperationType } from "../lib/firebase";
-import { Article, ArticleStatus, Destination } from "../types";
+import { Article, ArticleStatus, Destination, AdminTheme } from "../types";
 import {
   Plus,
   Search,
@@ -25,7 +25,12 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 
-export default function ArticlesManager() {
+interface ArticlesManagerProps {
+  theme?: AdminTheme;
+}
+
+export default function ArticlesManager({ theme = "dark" }: ArticlesManagerProps) {
+  const isDark = theme === "dark";
   const [articles, setArticles] = useState<Article[]>([]);
   const [destinations, setDestinations] = useState<Destination[]>([]);
   const [loading, setLoading] = useState(true);

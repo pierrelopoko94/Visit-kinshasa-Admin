@@ -29,6 +29,7 @@ export interface Destination {
   reviewCount: number;
   images: string[];
   description: string;
+  shortDesc?: string;
   amenities: string[];
   highlights: string[];
   coords?: { x: number; y: number };
@@ -42,7 +43,13 @@ export interface Destination {
   };
   bestTimeToVisit?: string;
   faq?: { q: string; a: string }[];
+  status?: 'published' | 'draft';
+  bgGradient?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
+
+export type AdminTheme = 'dark' | 'light';
 
 export type ArticleStatus = 'draft' | 'published';
 

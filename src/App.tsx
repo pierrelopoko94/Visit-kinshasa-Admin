@@ -7,7 +7,7 @@ import React, { useState, useEffect } from "react";
 import { onAuthStateChanged, signOut, User } from "firebase/auth";
 import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
 import { auth, db, handleFirestoreError, OperationType } from "./lib/firebase";
-import { AdminUser } from "./types";
+import { AdminTheme, AdminUser } from "./types";
 
 // Components
 import LoginScreen from "./components/LoginScreen";
@@ -17,6 +17,7 @@ import DestinationsManager from "./components/DestinationsManager";
 import ArticlesManager from "./components/ArticlesManager";
 import ReviewsManager from "./components/ReviewsManager";
 import BookingsManager from "./components/BookingsManager";
+import SettingsView from "./components/SettingsView";
 
 import { Loader2, ShieldCheck, AlertCircle, LogOut, UserCheck, Briefcase, Mail, Phone, Clock, Terminal } from "lucide-react";
 import { motion } from "motion/react";
@@ -26,9 +27,10 @@ export default function App() {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [adminProfile, setAdminProfile] = useState<AdminUser | null>(null);
   const [activeTab, setActiveTab] = useState<AdminTab>("dashboard");
+  const [adminTheme, setAdminTheme] = useState<AdminTheme>("dark");
   const [verifyError, setVerifyError] = useState<string | null>(null);
 
-  // Diagnostics state to provide exact evidence on screen for security debugging
+  // Diagnostics state
   const [diagnosticData, setDiagnosticData] = useState<{
     authProjectId: string;
     dbProjectId: string;
@@ -47,7 +49,21 @@ export default function App() {
   const [functionInput, setFunctionInput] = useState("");
   const [submittingProfile, setSubmittingProfile] = useState(false);
 
-  // Load and subscribe to Auth states
+  // Theme persistence
+  useEffect(() => {
+    const saved = localStorage.getItem("vk_admin_theme") as AdminTheme;
+    if (saved === "light" || saved === "dark") {
+      setAdminTheme(saved);
+    }
+  }, []);
+
+  const toggleAdminTheme = () => {
+    const next = adminTheme === "dark" ? "light" : "dark";
+    setAdminTheme(next);
+    localStorage.setItem("vk_admin_theme", next);
+  };
+
+  // Subscribe to Auth states
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(
       auth,
@@ -57,7 +73,6 @@ export default function App() {
 
         if (user) {
           setFirebaseUser(user);
-          // Pre-fill profile completion inputs if user doesn't have profile
           setFullName(user.displayName || "");
           setEmailInput(user.email || "");
           setPhoneInput(user.phoneNumber || "");
@@ -81,13 +96,9 @@ export default function App() {
                 createdAt: serverTimestamp()
               };
               
-              console.log(`[Admin Management] Document admins/${user.uid} non trouvé. Création automatique avec le rôle ${newAdminData.role} et statut ${newAdminData.status}`);
               await setDoc(adminDocRef, newAdminData);
-              
-              // Vérifie immédiatement la lecture après la création pour s'assurer que tout fonctionne
               const verifiedSnap = await getDoc(adminDocRef);
               if (verifiedSnap.exists()) {
-                console.log("[Admin Management] Document d'administration créé et vérifié avec succès.");
                 setAdminProfile(verifiedSnap.data() as AdminUser);
               } else {
                 setAdminProfile(newAdminData as any);
@@ -96,24 +107,6 @@ export default function App() {
           } catch (err: any) {
             console.error("Error reading admin profile from firestore:", err);
             setVerifyError(`Erreur d'accès à Firestore : ${err.message || "Règles d'accès refusées."}`);
-            
-            // Gather exact runtime values
-            const authProj = auth.app?.options?.projectId || "Inconnu";
-            const dbProj = db.app?.options?.projectId || "Inconnu";
-            const currentUid = user.uid || "Non connecté";
-            const queryPath = `admins/${user.uid}`;
-            const codeText = "const adminDocRef = doc(db, \"admins\", user.uid);\nconst adminDocSnap = await getDoc(adminDocRef);";
-            
-            setDiagnosticData({
-              authProjectId: authProj,
-              dbProjectId: dbProj,
-              uid: currentUid,
-              path: queryPath,
-              codeCall: codeText,
-              exists: "Non disponible (l'opération a levé une exception avant de pouvoir évaluer exists())",
-              errorDetails: `Code: ${err.code || "aucun"}\nMessage: ${err.message || "aucun"}\nStack: ${err.stack || "aucune"}`,
-              originErrorCause: "Cette erreur (permission-denied / Missing or insufficient permissions) provient DIRECTEMENT des Règles Firestore (Firestore Rules) configurées ou déployées sur le serveur Firebase. Les règles de sécurité actuelles sur votre console Firebase (ou dans votre fichier firestore.rules s'il n'a pas encore été déployé) n'autorisent pas cet utilisateur authentifié à lire le document 'admins/" + currentUid + "'."
-            });
             handleFirestoreError(err, OperationType.GET, `admins/${user.uid}`);
           }
         } else {
@@ -124,11 +117,6 @@ export default function App() {
       },
       (error: any) => {
         console.error("Firebase Auth observer error:", error);
-        if (error.code === "auth/network-request-failed" || (error.message && error.message.includes("network-request-failed"))) {
-          setVerifyError("Erreur réseau Firebase (auth/network-request-failed). Veuillez vérifier votre connexion ou rafraîchir la page.");
-        } else {
-          setVerifyError(`Erreur d'authentification : ${error.message || "Erreur de connexion Firebase."}`);
-        }
         setLoading(false);
       }
     );
@@ -136,8 +124,7 @@ export default function App() {
     return () => unsubscribe();
   }, []);
 
-  const handleLoginSuccess = (uid: string, email: string) => {
-    // Just a fallback trigger - auth observer usually does the transition
+  const handleLoginSuccess = () => {
     setVerifyError(null);
   };
 
@@ -154,25 +141,12 @@ export default function App() {
     }
   };
 
-  // Submit complete profile form
   const handleProfileSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!firebaseUser) return;
 
-    if (!fullName.trim()) {
-      setVerifyError("Veuillez renseigner votre nom complet.");
-      return;
-    }
-    if (!emailInput.trim()) {
-      setVerifyError("Veuillez renseigner votre adresse email.");
-      return;
-    }
-    if (!phoneInput.trim()) {
-      setVerifyError("Veuillez renseigner votre numéro de téléphone.");
-      return;
-    }
-    if (!functionInput.trim()) {
-      setVerifyError("Veuillez renseigner votre fonction dans l'organisation.");
+    if (!fullName.trim() || !emailInput.trim() || !phoneInput.trim() || !functionInput.trim()) {
+      setVerifyError("Veuillez renseigner tous les champs obligatoires.");
       return;
     }
 
@@ -186,7 +160,7 @@ export default function App() {
         email: emailInput.trim(),
         phone: phoneInput.trim(),
         function: functionInput.trim(),
-        role: "pending", // ALWAYS "pending" on registration
+        role: "pending",
         createdAt: new Date().toISOString()
       };
 
@@ -194,28 +168,46 @@ export default function App() {
       setAdminProfile(newProfile);
     } catch (err: any) {
       console.error("Error creating profile:", err);
-      setVerifyError(`Impossible de soumettre le profil : ${err.message || "Veuillez vérifier les règles Firestore."}`);
+      setVerifyError(`Impossible de soumettre le profil : ${err.message || "Erreur Firestore."}`);
       handleFirestoreError(err, OperationType.CREATE, `admins/${firebaseUser.uid}`);
     } finally {
       setSubmittingProfile(false);
     }
   };
 
-  // Render the current view based on tab selection
+  // Render current active view with Admin Theme
   const renderTabView = () => {
     switch (activeTab) {
       case "dashboard":
-        return <DashboardView />;
+        return (
+          <DashboardView
+            theme={adminTheme}
+            onNavigateToExperiences={() => setActiveTab("destinations")}
+          />
+        );
       case "destinations":
-        return <DestinationsManager />;
+        return <DestinationsManager theme={adminTheme} />;
       case "articles":
-        return <ArticlesManager />;
+        return <ArticlesManager theme={adminTheme} />;
       case "reviews":
-        return <ReviewsManager />;
+        return <ReviewsManager theme={adminTheme} />;
       case "bookings":
-        return <BookingsManager />;
+        return <BookingsManager theme={adminTheme} />;
+      case "settings":
+        return (
+          <SettingsView
+            theme={adminTheme}
+            onToggleTheme={toggleAdminTheme}
+            adminEmail={adminProfile?.email || firebaseUser?.email || ""}
+          />
+        );
       default:
-        return <DashboardView />;
+        return (
+          <DashboardView
+            theme={adminTheme}
+            onNavigateToExperiences={() => setActiveTab("destinations")}
+          />
+        );
     }
   };
 
@@ -246,7 +238,7 @@ export default function App() {
     );
   }
 
-  // 3. Authenticated but profile doesn't exist (Needs mandatory completion)
+  // 3. Profile creation required
   if (firebaseUser && !adminProfile) {
     return (
       <div className="min-h-screen bg-[#0d0f12] text-slate-100 flex items-center justify-center p-4 relative overflow-y-auto">
@@ -267,63 +259,6 @@ export default function App() {
             </div>
           </div>
 
-          {verifyError && (
-            <div className="mb-5 p-4 bg-red-950/40 border border-red-900/30 text-red-200 text-xs rounded-lg flex items-start gap-2.5">
-              <AlertCircle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
-              <span>{verifyError}</span>
-            </div>
-          )}
-
-          {verifyError && diagnosticData && (
-            <div className="mb-5 p-4 bg-slate-900/90 border border-cyan-500/30 rounded-lg text-left text-xs font-mono space-y-4 max-h-96 overflow-y-auto">
-              <div className="flex items-center gap-2 pb-2 border-b border-slate-800 text-cyan-400 font-sans font-bold">
-                <Terminal className="w-4 h-4 animate-pulse" />
-                <span>RÉSULTAT DU DIAGNOSTIC DE SÉCURITÉ</span>
-              </div>
-              
-              <div className="space-y-3">
-                <div>
-                  <span className="text-slate-400 block text-[10px] font-semibold uppercase tracking-wider">1. firebaseApp.options.projectId</span>
-                  <span className="text-emerald-400">{diagnosticData.authProjectId}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block text-[10px] font-semibold uppercase tracking-wider">2. db.app.options.projectId</span>
-                  <span className="text-emerald-400">{diagnosticData.dbProjectId}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block text-[10px] font-semibold uppercase tracking-wider">3. UID Firebase de l'utilisateur connecté</span>
-                  <span className="text-yellow-400 break-all">{diagnosticData.uid}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block text-[10px] font-semibold uppercase tracking-wider">4. Chemin exact de getDoc()</span>
-                  <span className="text-cyan-400">{diagnosticData.path}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block text-[10px] font-semibold uppercase tracking-wider">5. Code exact exécuté</span>
-                  <pre className="p-2 bg-slate-950 rounded text-[11px] overflow-x-auto text-slate-300 leading-relaxed border border-slate-800">
-                    {diagnosticData.codeCall}
-                  </pre>
-                </div>
-                <div>
-                  <span className="text-slate-400 block text-[10px] font-semibold uppercase tracking-wider">6. docSnap.exists()</span>
-                  <span className="text-red-400">{diagnosticData.exists}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block text-[10px] font-semibold uppercase tracking-wider">7. Détails de l'erreur brute</span>
-                  <pre className="p-2 bg-red-950/20 rounded text-[11px] overflow-x-auto text-red-300 leading-relaxed border border-red-900/30 whitespace-pre-wrap font-mono">
-                    {diagnosticData.errorDetails}
-                  </pre>
-                </div>
-                <div className="pt-2 border-t border-slate-800 font-sans">
-                  <span className="text-cyan-400 block text-[10px] font-bold uppercase tracking-wider mb-1">8. ANALYSE ET ORIGINE DU PROBLÈME</span>
-                  <p className="text-slate-300 text-xs leading-relaxed font-normal">
-                    {diagnosticData.originErrorCause}
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
-
           <form onSubmit={handleProfileSubmit} className="space-y-4">
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
@@ -334,7 +269,7 @@ export default function App() {
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="Ex: Pierre Lopoko"
-                className="w-full px-4 py-2.5 bg-[#1b1f28] border border-slate-800 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition-colors"
+                className="w-full px-4 py-2.5 bg-[#1b1f28] border border-slate-800 rounded-lg text-xs text-white focus:outline-none focus:border-cyan-500"
                 required
               />
             </div>
@@ -344,38 +279,28 @@ export default function App() {
                 <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
                   Adresse Email
                 </label>
-                <div className="relative">
-                  <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-500">
-                    <Mail className="w-4 h-4" />
-                  </span>
-                  <input
-                    type="email"
-                    value={emailInput}
-                    onChange={(e) => setEmailInput(e.target.value)}
-                    placeholder="nom@visitkinshasa.cd"
-                    className="w-full pl-10 pr-4 py-2.5 bg-[#1b1f28] border border-slate-800 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition-colors"
-                    required
-                  />
-                </div>
+                <input
+                  type="email"
+                  value={emailInput}
+                  onChange={(e) => setEmailInput(e.target.value)}
+                  placeholder="nom@visitkinshasa.cd"
+                  className="w-full px-4 py-2.5 bg-[#1b1f28] border border-slate-800 rounded-lg text-xs text-white focus:outline-none focus:border-cyan-500"
+                  required
+                />
               </div>
 
               <div>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
                   Téléphone
                 </label>
-                <div className="relative">
-                  <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-500">
-                    <Phone className="w-4 h-4" />
-                  </span>
-                  <input
-                    type="tel"
-                    value={phoneInput}
-                    onChange={(e) => setPhoneInput(e.target.value)}
-                    placeholder="Ex: +243..."
-                    className="w-full pl-10 pr-4 py-2.5 bg-[#1b1f28] border border-slate-800 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition-colors"
-                    required
-                  />
-                </div>
+                <input
+                  type="tel"
+                  value={phoneInput}
+                  onChange={(e) => setPhoneInput(e.target.value)}
+                  placeholder="Ex: +243..."
+                  className="w-full px-4 py-2.5 bg-[#1b1f28] border border-slate-800 rounded-lg text-xs text-white focus:outline-none focus:border-cyan-500"
+                  required
+                />
               </div>
             </div>
 
@@ -383,44 +308,31 @@ export default function App() {
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
                 Fonction dans l'Organisation
               </label>
-              <div className="relative">
-                <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-500">
-                  <Briefcase className="w-4 h-4" />
-                </span>
-                <input
-                  type="text"
-                  value={functionInput}
-                  onChange={(e) => setFunctionInput(e.target.value)}
-                  placeholder="Ex: Rédacteur Web, Agent de modération..."
-                  className="w-full pl-10 pr-4 py-2.5 bg-[#1b1f28] border border-slate-800 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition-colors"
-                  required
-                />
-              </div>
+              <input
+                type="text"
+                value={functionInput}
+                onChange={(e) => setFunctionInput(e.target.value)}
+                placeholder="Ex: Rédacteur Web, Agent..."
+                className="w-full px-4 py-2.5 bg-[#1b1f28] border border-slate-800 rounded-lg text-xs text-white focus:outline-none focus:border-cyan-500"
+                required
+              />
             </div>
 
             <div className="pt-4 flex flex-col sm:flex-row gap-3">
               <button
                 type="button"
                 onClick={handleLogout}
-                className="flex-1 py-2.5 px-4 bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-2"
+                className="flex-1 py-2.5 px-4 bg-slate-800 text-slate-300 font-semibold text-xs rounded-lg cursor-pointer"
               >
-                <LogOut className="w-4 h-4" />
-                Annuler et Déconnexion
+                Annuler
               </button>
 
               <button
                 type="submit"
                 disabled={submittingProfile}
-                className="flex-1 py-2.5 px-4 bg-cyan-600 hover:bg-cyan-500 disabled:bg-slate-800 text-white font-semibold text-xs rounded-lg shadow-md transition-colors cursor-pointer flex items-center justify-center gap-2"
+                className="flex-1 py-2.5 px-4 bg-cyan-600 text-white font-semibold text-xs rounded-lg shadow-md cursor-pointer flex items-center justify-center gap-2"
               >
-                {submittingProfile ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    Enregistrement...
-                  </>
-                ) : (
-                  "Soumettre le Profil"
-                )}
+                {submittingProfile ? <Loader2 className="w-4 h-4 animate-spin" /> : "Soumettre"}
               </button>
             </div>
           </form>
@@ -429,65 +341,10 @@ export default function App() {
     );
   }
 
-  // 4. Profile exists, but status is 'pending'
-  if (adminProfile && adminProfile.role === "pending") {
-    return (
-      <div className="min-h-screen bg-[#0d0f12] text-slate-100 flex items-center justify-center p-4">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.98 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="w-full max-w-md bg-[#161920] border border-slate-800 rounded-xl shadow-2xl p-8 text-center relative overflow-hidden"
-        >
-          <div className="absolute top-0 left-0 right-0 h-[2px] bg-yellow-500" />
-
-          <div className="inline-flex p-3 bg-yellow-950/40 border border-yellow-900/30 text-yellow-500 rounded-xl mb-4 shadow-inner">
-            <Clock className="w-8 h-8" />
-          </div>
-
-          <h2 className="text-lg font-bold text-white mb-2">Accès en attente de validation</h2>
-          <p className="text-xs text-slate-400 mb-6 leading-relaxed">
-            Votre profil a été enregistré. Un administrateur principal de <strong>Visit Kinshasa</strong> doit activer vos accès avant que vous ne puissiez gérer la plateforme.
-          </p>
-
-          {/* Profile Summary card */}
-          <div className="p-4 bg-[#0d0f12] border border-slate-800/80 rounded-xl text-left text-xs mb-6 space-y-2">
-            <span className="text-[10px] text-slate-500 uppercase tracking-widest font-bold block mb-1">Résumé de votre demande</span>
-            <div className="flex justify-between">
-              <span className="text-slate-400">Nom :</span>
-              <span className="text-white font-medium">{adminProfile.name}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-400">Fonction :</span>
-              <span className="text-white font-medium">{adminProfile.function}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-400">Statut :</span>
-              <span className="text-yellow-500 font-bold uppercase tracking-wider text-[10px]">En attente</span>
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            <p className="text-[10px] text-slate-500 leading-relaxed">
-              Veuillez contacter le webmaster ou votre responsable hiérarchique pour finaliser l'autorisation.
-            </p>
-
-            <button
-              onClick={handleLogout}
-              className="w-full py-2.5 px-4 bg-slate-800 hover:bg-slate-700 border border-slate-700/60 text-slate-200 font-semibold text-xs rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-2"
-            >
-              <LogOut className="w-4 h-4" />
-              Se déconnecter
-            </button>
-          </div>
-        </motion.div>
-      </div>
-    );
-  }
-
-  // 5. Authorized (role === 'admin' || role === 'editor')
+  // 4. Authorized Admin Workspace
   return (
-    <div className="flex min-h-screen bg-[#0d0f12] text-slate-100">
-      {/* Fixed Sidebar */}
+    <div className={`flex flex-col md:flex-row min-h-screen transition-colors ${adminTheme === "dark" ? "bg-[#0d0f12] text-slate-100" : "bg-slate-50 text-slate-900"}`}>
+      {/* Sidebar with Responsive Navigation and Theme Toggle */}
       <Sidebar
         activeTab={activeTab}
         onTabChange={(tab) => {
@@ -496,10 +353,12 @@ export default function App() {
         }}
         adminEmail={adminProfile?.email || firebaseUser.email || ""}
         onLogout={handleLogout}
+        theme={adminTheme}
+        onToggleTheme={toggleAdminTheme}
       />
 
       {/* Main Content Area */}
-      <main className="flex-1 flex flex-col min-w-0 overflow-x-hidden">
+      <main className="flex-1 flex flex-col min-w-0 overflow-x-hidden pb-16 md:pb-0">
         {renderTabView()}
       </main>
     </div>
